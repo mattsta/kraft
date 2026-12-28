@@ -1,0 +1,8 @@
+# Local checkouts, symlinks to them, and the links DepsManager makes to
+# fetched copies: never versioned here (deps/deps.cmake declares them).
+datakit
+kvidxkit
+loopy
+mbedtls
+xxHash
+.local.cmake

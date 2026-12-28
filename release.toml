@@ -1,0 +1,125 @@
+# What a public release of kraft holds (tools/release, `kraft-release`).
+#
+# A release is ONE parentless commit: the tree of `source` minus `strip`,
+# written to `branch`.  The public repository carries only that commit and
+# is force-pushed at each release; internal history never leaves here.
+# This file and tools/release/ are internal and are stripped themselves.
+
+[release]
+source = "next"          # the internal ref a release is cut from
+branch = "main"          # the local branch the release commit is written to
+remote = "origin"        # where the operator force-pushes `branch`
+message = "kraft {date}"
+
+[strip]
+# Paths left out of every release: a file, or a directory ending in "/".
+paths = [
+    "docs/validation/findings.md",
+    "docs/validation/upstream-audit-handoff.md",
+    "internal/",
+    "tools/release/",
+    "release.toml",
+    ".claude/",
+]
+
+[leaks]
+# A released file may not name a stripped file (checked automatically), nor
+# match any of these: references into the stripped process documents and
+# into the embedding project's own tracking (its registers, rows, units,
+# design sections, review findings, gates), which mean nothing to a reader
+# of this library.
+patterns = [
+    '(?i)\bfindings\s+V-\d+',
+    '\bV-0\d\d\b',
+    '\bOI-\d+\b',
+    '(?i)\bregister\s+[A-Z]\d+',                   # register B184, G14, C26
+    '\b[BG]\d{2,4}\b',                             # B37, B184, B1049, G14
+    '\bG\d\b',                                     # G5, G6
+    '\bKD-\d+\b',
+    '\b[RL]-\d+\b',                                # handoff R-n, L-n
+    '\bN\d{2,3}\b',                                # embedder rows N23, N233
+    '\bRR-\d+[A-Z]*(?:-\d+)?\b',                   # RR-8D-3, RR-8D-5 a, RR-8DS-2
+    '\bUNIT\s+[A-Z]\d+',
+    '(?i)\bdesign\s+[A-Z]\d+',                     # design D4
+    '\bC(?!11\b|17\b|23\b|99\b)\d{2}\b',           # C26, C65 (not the C standards)
+    # Review/design section tags as they are cited: "(C26, S3)", "P2:",
+    # "S4 names", "B184 H3", "D5's", "B1049's P2".  (SHA-256's S0/S1 and
+    # CRDT notation like {1: P4 N1} are not cited this way.)
+    '[(,]\s*(?:[PSHD]\d|M\d{1,2})\s*[),]',        # not P50/P99 percentiles
+    '^\s*/?\*?\s*/\*\s*[PSHDM]\d{1,2}:',
+    '''\b[PSHDM]\d{1,2}(?:'s)?\s+(names|repair|residue)\b''',
+    '''\b[DS]\d's\b''',
+    '\bB\d{2,4}\s+[PSHDM]\d{1,2}\b',
+    '\bCarrier\b|carrier-db|carrier-validate',
+    '(?i)\bany more, so this row holds it\b',      # another project's state
+    # design-note labels "(K1)", "K9's", "for K1", "K1 in fn" (not node
+    # names such as "K1 and K2")
+    '''\(K[0-9]{1,2}\b|\bK[0-9]{1,2}(?:'s|:)|\bfor K[0-9]{1,2}\b|\bK[0-9]{1,2} in [a-z]+[A-Z]\w*''',
+    '/\*\s*R[0-9]+\s*\(',                          # row labels "/* R3 (K1)"
+    '(?i)\brestated\s+[0-9]{1,2}:[0-9]{2}\b',      # edit timestamps
+]
+
+[history]
+# Working notes, removed from every commit by a scrub (a commit that
+# touched nothing else is pruned); they live in internal/, never versioned.
+remove = [
+    "docs/validation/n5-boot-design.md",
+    "docs/validation/findings.md",
+    "docs/validation/upstream-audit-handoff.md",
+]
+exempt = [
+    "docs/validation/n5-boot-design.md",
+    "docs/validation/findings.md",
+    "docs/validation/upstream-audit-handoff.md",
+]
+# A commit message describes the change only.
+message_patterns = [
+    '(?i)\bcarrier\b',
+    '\bB1\d{3}\b',
+    '\bUNIT\s+B\d+',
+    '\b(?:R|L|OI|V|N|KD|C)-\d+\b',
+    '(?i)\bhandoff\b',
+    '(?i)\bimplementer',
+    '(?i)reviewed and committed',
+    '(?i)\baccepted\b',
+    '\b\d{8}T\d{6}Z\b',
+    '''(?i)\b[IV]'s\b''',
+    '(?i)\bdocs\(validation\)',
+    '(?i)\bbacklog\b',
+    '(?i)\bred first\b|previous library|checked by validation',
+    '(?i)\bfindings?\b',
+    '(?i)\brows? [0-9]{2,3}\b',        # name the test, not its runner number
+]
+# Applied, in order, only where the match is inside a comment or a string.
+line_rules = [
+    ['\s*\((?i:register)\s+[A-Z]\d+(?:[,\s]+[A-Z]\d+)*\)', ''],
+    ['\s*\((?:docs/validation/)?findings(?:\.md)?,?\s*V-\d+[^)]*\)', ''],
+    ['\s*\((?:fails today:\s*)?V-0\d\d\)', ''],
+    ['(?i)\s*\bfindings\s+V-\d+', ''],
+    ['\s*\((?:ledger\s+)?OI-\d+\)', ''],
+    ['''\s*\(KD-\d+(?:'s[^)]*)?\)''', ''],
+    ['\s*\((?:defect class |register )?[BG]\d{2,4}[^)]*\)', ''],
+    ['\bcarrier-db\b', 'an embedder'],
+    ['\bCarrier\b', 'The embedder'],
+    ['(?i)\s*register\s+[A-Z]\d+', ''],
+    ['''KD-\d+'s fix''', 'the fix'],
+    ['''for KD-3 \(the simulator drives kraft's clock\)''', "that the simulator drives kraft's clock"],
+    ['''\s*\(?KD-\d+(?:'s)?\)?''', ''],
+    # A finding id that is data (a known_defect tag, a test title) keeps
+    # its role under a neutral name.
+    ['\bV-0(\d\d)\b', 'D-\1'],
+]
+message_rules = [
+    ['(?i)\bcarrier-[0-9a-f*]{1,2}\b', "the implementer's session"],
+    ['(?i)\bcarrier-db\b', 'an embedder'],
+    ['''\bCarrier's\b''', "The embedder's"],
+    ['''\bcarrier's\b''', "the embedder's"],
+    ['\bCarrier\b', 'The embedder'],
+    ['\bcarrier\b', 'the embedder'],
+    ['''\s*\((?:the embedder's\s+)?B\d{3,4}\)''', ''],
+    ['\s*/\s*B\d{3,4}', ''],
+    ['''B\d{3,4}(?:'s kraft half)?,\s*''', ''],
+    [',\s*B\d{3,4}\b', ''],
+    ['\bUNIT\s+B\d+', 'an embedder unit'],
+    ['\bB1\d{3}\b', 'an embedder report'],
+]

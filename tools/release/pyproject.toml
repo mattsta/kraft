@@ -1,0 +1,15 @@
+[project]
+name = "kraft-release"
+version = "0.1.0"
+description = "Cut kraft's public release: one parentless commit of the internal tree, minus what release.toml strips"
+requires-python = ">=3.11"
+# git-filter-repo: the history scrub rewrites every commit through its
+# library API (file_info_callback needs 2.47).
+dependencies = ["git-filter-repo>=2.47"]
+
+[project.scripts]
+kraft-release = "kraft_release.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.8,<0.14"]
+build-backend = "uv_build"

@@ -1,0 +1,148 @@
+# kraft validation suites, read by `kraft-validate` (tools/validate).
+#
+# Levels are hierarchical: running a level runs every case at that level
+# and at every level before it in `levels`.
+#
+# Per case:
+#   id       stable name; a seeded case is reported as <id>@<seed>
+#   level    the lowest level that runs it
+#   profile  build profile: debug | asan (address+undefined) | tsan | release
+#   tier     unit (deterministic scenarios) | fuzz (randomized, fixed
+#            membership) | sim (membership churn, acknowledged-write
+#            checks, off-thread readers) | process (real multi-process
+#            cluster + linearizability checker)
+#   seeds    sweep this many seeds: BASE, BASE+1, ... (0 = takes no seed);
+#            BASE is --seed, recorded with every result for replay
+#   timeout  seconds; on expiry the case's whole process group is killed
+#   cmd      argv, run from <build>/<profile>/src without a shell.
+#            {seed}, {work} (per-case scratch dir) and {port} (first of 200
+#            ports reserved for the case), {python} (the interpreter running
+#            kraft-validate, to run its own workflows), {out} (build and
+#            results root) and {profile} are substituted.
+#   known_defect  optional id of an open defect the
+#            case exposes: a failure is reported known_fail and a pass
+#            unexpected_pass; neither fails the run (seed-dependent
+#            defects pass on some seeds; a fix shows as every seed passing).
+
+levels = ["smoke", "quick", "standard", "extended", "stress"]
+
+case = [
+  # ---------------------------------------------------------------- smoke
+  { id = "unit",                    level = "smoke",    profile = "debug",   tier = "unit",    seeds = 0, timeout = 300,  cmd = ["./kraft-test"] },
+
+  # ---------------------------------------------------------------- quick
+  { id = "fuzz-n3",                 level = "quick",    profile = "debug",   tier = "fuzz",    seeds = 4, timeout = 120,  cmd = ["./kraft-fuzz", "-n", "3", "-o", "5000", "-t", "30", "-s", "{seed}"] },
+  { id = "fuzz-n5",                 level = "quick",    profile = "debug",   tier = "fuzz",    seeds = 4, timeout = 120,  cmd = ["./kraft-fuzz", "-n", "5", "-o", "5000", "-t", "30", "-s", "{seed}"] },
+  { id = "fuzz-n7",                 level = "quick",    profile = "debug",   tier = "fuzz",    seeds = 2, timeout = 180,  cmd = ["./kraft-fuzz", "-n", "7", "-o", "5000", "-t", "30", "-s", "{seed}"] },
+  { id = "chaos-none",              level = "quick",    profile = "debug",   tier = "fuzz",    seeds = 1, timeout = 120,  cmd = ["./kraft-fuzz-chaos", "--scenario", "none", "-n", "5", "-o", "5000", "-t", "30", "-s", "{seed}"] },
+  { id = "chaos-flaky",             level = "quick",    profile = "debug",   tier = "fuzz",    seeds = 2, timeout = 120,  cmd = ["./kraft-fuzz-chaos", "--scenario", "flaky", "-n", "5", "-o", "5000", "-t", "30", "-s", "{seed}"] },
+  { id = "chaos-partition",         level = "quick",    profile = "debug",   tier = "fuzz",    seeds = 2, timeout = 120,  cmd = ["./kraft-fuzz-chaos", "--scenario", "partition", "-n", "5", "-o", "5000", "-t", "30", "-s", "{seed}"] },
+  { id = "chaos-mixed",             level = "quick",    profile = "debug",   tier = "fuzz",    seeds = 2, timeout = 120,  cmd = ["./kraft-fuzz-chaos", "--scenario", "mixed", "-n", "5", "-o", "5000", "-t", "30", "-s", "{seed}"] },
+  { id = "crdt-r10",                level = "quick",    profile = "debug",   tier = "fuzz",    seeds = 2, timeout = 120,  cmd = ["./kraft-fuzz-crdt", "-r", "10", "-o", "1000", "-s", "{seed}"] },
+  { id = "multi-g2n3",              level = "quick",    profile = "debug",   tier = "fuzz",    seeds = 2, timeout = 120,  cmd = ["./kraft-fuzz-multi", "-g", "2", "-n", "3", "-o", "5000", "-t", "30", "-s", "{seed}"] },
+  { id = "combo-c8",                level = "quick",    profile = "debug",   tier = "fuzz",    seeds = 2, timeout = 180,  cmd = ["./kraft-fuzz-combo", "-c", "8", "-o", "500", "-t", "5", "-s", "{seed}"] },
+  { id = "sim-n5",                  level = "quick",    profile = "debug",   tier = "sim",     seeds = 4, timeout = 300,  cmd = ["./kraft-sim", "-n", "5", "-o", "3000", "-s", "{seed}", "--json", "{work}/sim.json"] },
+  { id = "sim-n5-readers",          level = "quick",    profile = "debug",   tier = "sim",     seeds = 2, timeout = 300,  cmd = ["./kraft-sim", "-n", "5", "-o", "3000", "-R", "4", "-s", "{seed}", "--json", "{work}/sim.json"] },
+  { id = "lin-quick",               level = "quick",    profile = "debug",   tier = "process", seeds = 1, timeout = 300,  cmd = ["./kraft-linearizability", "--preset", "quick", "-s", "{seed}", "--base-port", "{port}", "--data-dir", "{work}/data", "--json", "{work}/lin.json", "--history", "{work}/history.txt"] },
+  { id = "scenario-smoke",          level = "quick",    profile = "debug",   tier = "process", seeds = 0, timeout = 120,  cmd = ["{python}", "-m", "kraft_validate", "--out", "{out}", "cluster", "--profile", "{profile}", "--name", "case-{port}", "scenario", "smoke", "--base-port", "{port}", "--json", "{work}/scenario.json"] },
+  { id = "scenario-client-api",     level = "quick",    profile = "debug",   tier = "process", seeds = 0, timeout = 120,  cmd = ["{python}", "-m", "kraft_validate", "--out", "{out}", "cluster", "--profile", "{profile}", "--name", "case-{port}", "scenario", "client-api", "--base-port", "{port}", "--json", "{work}/scenario.json"] },
+  { id = "scenario-admin",          level = "quick",    profile = "debug",   tier = "process", seeds = 0, timeout = 120,  cmd = ["{python}", "-m", "kraft_validate", "--out", "{out}", "cluster", "--profile", "{profile}", "--name", "case-{port}", "scenario", "admin", "--base-port", "{port}", "--json", "{work}/scenario.json"] },
+
+  # ---------------------------------------------------------------- standard
+  { id = "unit-asan",               level = "standard", profile = "asan",    tier = "unit",    seeds = 0, timeout = 900,  cmd = ["./kraft-test"] },
+  { id = "fuzz-n3-asan",            level = "standard", profile = "asan",    tier = "fuzz",    seeds = 2, timeout = 900,  cmd = ["./kraft-fuzz", "-n", "3", "-o", "5000", "-t", "60", "-s", "{seed}"] },
+  { id = "fuzz-n5-asan",            level = "standard", profile = "asan",    tier = "fuzz",    seeds = 2, timeout = 900,  cmd = ["./kraft-fuzz", "-n", "5", "-o", "5000", "-t", "60", "-s", "{seed}"] },
+  { id = "chaos-mixed-asan",        level = "standard", profile = "asan",    tier = "fuzz",    seeds = 2, timeout = 900,  cmd = ["./kraft-fuzz-chaos", "--scenario", "mixed", "-n", "5", "-o", "5000", "-t", "60", "-s", "{seed}"] },
+  { id = "crdt-r10-asan",           level = "standard", profile = "asan",    tier = "fuzz",    seeds = 1, timeout = 900,  cmd = ["./kraft-fuzz-crdt", "-r", "10", "-o", "1000", "-s", "{seed}"] },
+  { id = "combo-c8-asan",           level = "standard", profile = "asan",    tier = "fuzz",    seeds = 1, timeout = 900,  cmd = ["./kraft-fuzz-combo", "-c", "8", "-o", "500", "-t", "10", "-s", "{seed}"] },
+  { id = "multi-g2n3-asan",         level = "standard", profile = "asan",    tier = "fuzz",    seeds = 1, timeout = 900,  cmd = ["./kraft-fuzz-multi", "-g", "2", "-n", "3", "-o", "5000", "-t", "60", "-s", "{seed}"] },
+  { id = "sim-n5-asan",             level = "standard", profile = "asan",    tier = "sim",     seeds = 2, timeout = 900,  cmd = ["./kraft-sim", "-n", "5", "-o", "3000", "-s", "{seed}", "--json", "{work}/sim.json"] },
+  { id = "unit-tsan",               level = "standard", profile = "tsan",    tier = "unit",    seeds = 0, timeout = 900,  cmd = ["./kraft-test"] },
+  { id = "fuzz-n3-tsan",            level = "standard", profile = "tsan",    tier = "fuzz",    seeds = 2, timeout = 300,  cmd = ["./kraft-fuzz", "-n", "3", "-o", "2000", "-t", "60", "-s", "{seed}"] },
+  { id = "sim-readers-tsan",        level = "standard", profile = "tsan",    tier = "sim",     seeds = 2, timeout = 900,  cmd = ["./kraft-sim", "-n", "5", "-o", "2000", "-R", "4", "-s", "{seed}", "--json", "{work}/sim.json"] },
+  { id = "fuzz-n5-25k",             level = "standard", profile = "debug",   tier = "fuzz",    seeds = 4, timeout = 600,  cmd = ["./kraft-fuzz", "-n", "5", "-o", "25000", "-t", "120", "-s", "{seed}"] },
+  { id = "fuzz-n9-15k",             level = "standard", profile = "debug",   tier = "fuzz",    seeds = 2, timeout = 900,  cmd = ["./kraft-fuzz", "-n", "9", "-o", "15000", "-t", "120", "-s", "{seed}"] },
+  { id = "chaos-storm",             level = "standard", profile = "debug",   tier = "fuzz",    seeds = 2, timeout = 600,  cmd = ["./kraft-fuzz-chaos", "--scenario", "storm", "-n", "5", "-o", "15000", "-t", "120", "-s", "{seed}"] },
+  { id = "chaos-byzantine",         level = "standard", profile = "debug",   tier = "fuzz",    seeds = 2, timeout = 600,  cmd = ["./kraft-fuzz-chaos", "--scenario", "byzantine", "-n", "5", "-o", "15000", "-t", "120", "-s", "{seed}"] },
+  { id = "chaos-clock",             level = "standard", profile = "debug",   tier = "fuzz",    seeds = 2, timeout = 600,  cmd = ["./kraft-fuzz-chaos", "--scenario", "clock", "-n", "5", "-o", "15000", "-t", "120", "-s", "{seed}"] },
+  { id = "chaos-gc",                level = "standard", profile = "debug",   tier = "fuzz",    seeds = 2, timeout = 600,  cmd = ["./kraft-fuzz-chaos", "--scenario", "gc", "-n", "5", "-o", "15000", "-t", "120", "-s", "{seed}"] },
+  { id = "chaos-hellweek",          level = "standard", profile = "debug",   tier = "fuzz",    seeds = 2, timeout = 600,  cmd = ["./kraft-fuzz-chaos", "--scenario", "hellweek", "-n", "5", "-o", "10000", "-t", "120", "-s", "{seed}"] },
+  { id = "crdt-r100",               level = "standard", profile = "debug",   tier = "fuzz",    seeds = 2, timeout = 300,  cmd = ["./kraft-fuzz-crdt", "-r", "100", "-o", "10000", "-s", "{seed}"] },
+  { id = "multi-g5n5",              level = "standard", profile = "debug",   tier = "fuzz",    seeds = 2, timeout = 600,  cmd = ["./kraft-fuzz-multi", "-g", "5", "-n", "5", "-o", "25000", "-t", "120", "-s", "{seed}"] },
+  { id = "combo-c32",               level = "standard", profile = "debug",   tier = "fuzz",    seeds = 1, timeout = 900,  cmd = ["./kraft-fuzz-combo", "-c", "32", "-o", "2000", "-t", "15", "-s", "{seed}"] },
+  { id = "sim-n7-churn10",          level = "standard", profile = "debug",   tier = "sim",     seeds = 4, timeout = 900,  cmd = ["./kraft-sim", "-n", "7", "-o", "10000", "-c", "10", "-s", "{seed}", "--json", "{work}/sim.json"] },
+  { id = "sim-n5-min1",             level = "standard", profile = "debug",   tier = "sim",     seeds = 2, timeout = 900,  cmd = ["./kraft-sim", "-n", "5", "-o", "10000", "-c", "10", "-m", "1", "-s", "{seed}", "--json", "{work}/sim.json"] },
+  { id = "sim-n7-drop-members",     level = "standard", profile = "debug",   tier = "sim",     seeds = 4, timeout = 900,  cmd = ["./kraft-sim", "-n", "7", "-o", "10000", "-c", "10", "--drop-unknown-members", "-s", "{seed}", "--json", "{work}/sim.json"] },
+  { id = "sim-n5-unnameable",       level = "standard", profile = "debug",   tier = "sim",     seeds = 4, timeout = 900,  cmd = ["./kraft-sim", "-n", "5", "-o", "10000", "-c", "10", "--unnameable-member", "2", "-s", "{seed}", "--json", "{work}/sim.json"] },
+  { id = "sim-selftest-view",       level = "quick",    profile = "debug",   tier = "sim",     seeds = 2, timeout = 300,  cmd = ["./kraft-sim", "-n", "5", "-o", "3000", "--selftest-view-divergence", "500", "-s", "{seed}", "--json", "{work}/sim.json"] },
+  { id = "sim-n7-unnameable",       level = "standard", profile = "debug",   tier = "sim",     seeds = 2, timeout = 900,  cmd = ["./kraft-sim", "-n", "7", "-o", "10000", "-c", "10", "--unnameable-member", "0", "-s", "{seed}", "--json", "{work}/sim.json"] },
+  # One seed replays identically on every build and with reader threads:
+  # the final per-node digests and the trace must agree (determinism).
+  # --no-build: the run already built these profiles; nothing is rebuilt
+  # under cases that are running.
+  { id = "determinism-sim-n5",      level = "standard", profile = "debug",   tier = "sim",     seeds = 1, timeout = 1200, cmd = ["{python}", "-m", "kraft_validate", "--out", "{out}", "determinism", "sim-n5", "--no-build", "--profiles", "debug", "asan", "tsan", "--seed", "{seed}", "--json", "{work}/determinism.json"] },
+  { id = "determinism-sim-readers", level = "standard", profile = "debug",   tier = "sim",     seeds = 1, timeout = 1200, cmd = ["{python}", "-m", "kraft_validate", "--out", "{out}", "determinism", "sim-n5", "sim-n5-readers", "--no-build", "--profiles", "debug", "tsan", "--seed", "{seed}", "--ignore", "stats.readerIterations", "readers", "--json", "{work}/determinism.json"] },
+  { id = "lin-ci",                  level = "standard", profile = "debug",   tier = "process", seeds = 2, timeout = 600,  cmd = ["./kraft-linearizability", "--preset", "ci", "-s", "{seed}", "--base-port", "{port}", "--data-dir", "{work}/data", "--json", "{work}/lin.json", "--history", "{work}/history.txt"] },
+  { id = "scenario-smoke-release",  level = "standard", profile = "release", tier = "process", seeds = 0, timeout = 120,  cmd = ["{python}", "-m", "kraft_validate", "--out", "{out}", "cluster", "--profile", "{profile}", "--name", "case-{port}", "scenario", "smoke", "--base-port", "{port}", "--json", "{work}/scenario.json"] },
+  { id = "scenario-failover",       level = "standard", profile = "debug",   tier = "process", seeds = 0, timeout = 180,  cmd = ["{python}", "-m", "kraft_validate", "--out", "{out}", "cluster", "--profile", "{profile}", "--name", "case-{port}", "scenario", "failover", "--base-port", "{port}", "--json", "{work}/scenario.json"] },
+  { id = "scenario-failover-n5",    level = "standard", profile = "release", tier = "process", seeds = 0, timeout = 180,  cmd = ["{python}", "-m", "kraft_validate", "--out", "{out}", "cluster", "--profile", "{profile}", "--name", "case-{port}", "scenario", "failover", "--size", "5", "--base-port", "{port}", "--json", "{work}/scenario.json"] },
+  { id = "scenario-pause-leader",   level = "standard", profile = "debug",   tier = "process", seeds = 0, timeout = 180,  cmd = ["{python}", "-m", "kraft_validate", "--out", "{out}", "cluster", "--profile", "{profile}", "--name", "case-{port}", "scenario", "pause-leader", "--base-port", "{port}", "--json", "{work}/scenario.json"] },
+  { id = "scenario-follower-loss",  level = "standard", profile = "debug",   tier = "process", seeds = 0, timeout = 180,  cmd = ["{python}", "-m", "kraft_validate", "--out", "{out}", "cluster", "--profile", "{profile}", "--name", "case-{port}", "scenario", "follower-loss", "--base-port", "{port}", "--json", "{work}/scenario.json"] },
+  { id = "scenario-quorum-loss",    level = "standard", profile = "debug",   tier = "process", seeds = 0, timeout = 180,  cmd = ["{python}", "-m", "kraft_validate", "--out", "{out}", "cluster", "--profile", "{profile}", "--name", "case-{port}", "scenario", "quorum-loss", "--base-port", "{port}", "--json", "{work}/scenario.json"] },
+  { id = "scenario-quorum-loss-n5", level = "standard", profile = "release", tier = "process", seeds = 0, timeout = 180,  cmd = ["{python}", "-m", "kraft_validate", "--out", "{out}", "cluster", "--profile", "{profile}", "--name", "case-{port}", "scenario", "quorum-loss", "--size", "5", "--base-port", "{port}", "--json", "{work}/scenario.json"] },
+  { id = "scenario-stale-read",     level = "standard", profile = "debug",   tier = "process", seeds = 0, timeout = 180,  cmd =["{python}", "-m", "kraft_validate", "--out", "{out}", "cluster", "--profile", "{profile}", "--name", "case-{port}", "scenario", "stale-read", "--base-port", "{port}", "--json", "{work}/scenario.json"] },
+  { id = "scenario-half-close",     level = "standard", profile = "debug",   tier = "process", seeds = 0, timeout = 180,  cmd =["{python}", "-m", "kraft_validate", "--out", "{out}", "cluster", "--profile", "{profile}", "--name", "case-{port}", "scenario", "half-close", "--base-port", "{port}", "--json", "{work}/scenario.json"] },
+  # The example under the sanitizers: a scenario fails on any
+  # sanitizer report in a node's log, so these catch what a passing debug
+  # run cannot.
+  { id = "scenario-client-api-asan",    level = "standard", profile = "asan", tier = "process", seeds = 0, timeout = 240,  cmd = ["{python}", "-m", "kraft_validate", "--out", "{out}", "cluster", "--profile", "{profile}", "--name", "case-{port}", "scenario", "client-api", "--base-port", "{port}", "--json", "{work}/scenario.json"] },
+  { id = "scenario-failover-asan",      level = "standard", profile = "asan", tier = "process", seeds = 0, timeout = 300,  cmd = ["{python}", "-m", "kraft_validate", "--out", "{out}", "cluster", "--profile", "{profile}", "--name", "case-{port}", "scenario", "failover", "--base-port", "{port}", "--json", "{work}/scenario.json"] },
+  { id = "scenario-pause-leader-asan",  level = "standard", profile = "asan", tier = "process", seeds = 0, timeout = 300,  cmd = ["{python}", "-m", "kraft_validate", "--out", "{out}", "cluster", "--profile", "{profile}", "--name", "case-{port}", "scenario", "pause-leader", "--base-port", "{port}", "--json", "{work}/scenario.json"] },
+  { id = "scenario-quorum-loss-asan",   level = "standard", profile = "asan", tier = "process", seeds = 0, timeout = 300,  cmd = ["{python}", "-m", "kraft_validate", "--out", "{out}", "cluster", "--profile", "{profile}", "--name", "case-{port}", "scenario", "quorum-loss", "--base-port", "{port}", "--json", "{work}/scenario.json"] },
+  { id = "scenario-failover-tsan",      level = "standard", profile = "tsan", tier = "process", seeds = 0, timeout = 300,  cmd = ["{python}", "-m", "kraft_validate", "--out", "{out}", "cluster", "--profile", "{profile}", "--name", "case-{port}", "scenario", "failover", "--base-port", "{port}", "--json", "{work}/scenario.json"] },
+  # The example's read and client-lifecycle paths, under asan.
+  { id = "scenario-deposed-read-asan",    level = "standard", profile = "asan", tier = "process", seeds = 0, timeout = 300,  cmd = ["{python}", "-m", "kraft_validate", "--out", "{out}", "cluster", "--profile", "{profile}", "--name", "case-{port}", "scenario", "deposed-read", "--base-port", "{port}", "--json", "{work}/scenario.json"] },
+  { id = "scenario-forward-refused-asan", level = "standard", profile = "asan", tier = "process", seeds = 0, timeout = 300,  cmd = ["{python}", "-m", "kraft_validate", "--out", "{out}", "cluster", "--profile", "{profile}", "--name", "case-{port}", "scenario", "forward-refused", "--size", "5", "--base-port", "{port}", "--json", "{work}/scenario.json"] },
+  { id = "scenario-client-api-n1-asan",   level = "standard", profile = "asan", tier = "process", seeds = 0, timeout = 240,  cmd = ["{python}", "-m", "kraft_validate", "--out", "{out}", "cluster", "--profile", "{profile}", "--name", "case-{port}", "scenario", "client-api", "--size", "1", "--base-port", "{port}", "--json", "{work}/scenario.json"] },
+  { id = "scenario-half-close-n1-asan",   level = "standard", profile = "asan", tier = "process", seeds = 0, timeout = 240,  cmd = ["{python}", "-m", "kraft_validate", "--out", "{out}", "cluster", "--profile", "{profile}", "--name", "case-{port}", "scenario", "half-close", "--size", "1", "--base-port", "{port}", "--json", "{work}/scenario.json"] },
+  { id = "scenario-client-reset-asan",    level = "standard", profile = "asan", tier = "process", seeds = 0, timeout = 300,  cmd = ["{python}", "-m", "kraft_validate", "--out", "{out}", "cluster", "--profile", "{profile}", "--name", "case-{port}", "scenario", "client-reset", "--base-port", "{port}", "--json", "{work}/scenario.json"] },
+  # The example's session layer under asan, driven in-process: a platform
+  # disconnects a peer, sends to it, redials and sends again (no client
+  # verb or signal reaches the disconnect, so no scenario can).
+  { id = "loopy-handshake-asan",          level = "standard", profile = "asan", tier = "unit",    seeds = 0, timeout = 120,  cmd = ["./loopy-demo/loopy-handshake-test", "{port}"] },
+
+  # ---------------------------------------------------------------- extended
+  { id = "fuzz-n15-50k",            level = "extended", profile = "release", tier = "fuzz",    seeds = 2, timeout = 1200, cmd = ["./kraft-fuzz", "-n", "15", "-o", "50000", "-t", "300", "-s", "{seed}"] },
+  { id = "chaos-mixed-100k",        level = "extended", profile = "release", tier = "fuzz",    seeds = 2, timeout = 1200, cmd = ["./kraft-fuzz-chaos", "--scenario", "mixed", "-n", "7", "-o", "100000", "-t", "300", "-s", "{seed}"] },
+  { id = "chaos-hellweek-escalate", level = "extended", profile = "release", tier = "fuzz",    seeds = 2, timeout = 1200, cmd = ["./kraft-fuzz-chaos", "--scenario", "hellweek", "-n", "7", "-o", "50000", "-t", "300", "--escalate", "-s", "{seed}"] },
+  { id = "chaos-byzantine-multi",   level = "extended", profile = "release", tier = "fuzz",    seeds = 2, timeout = 1200, cmd = ["./kraft-fuzz-chaos", "--scenario", "byzantine-multi", "-n", "7", "-o", "50000", "-t", "300", "-s", "{seed}"] },
+  { id = "crdt-r500",               level = "extended", profile = "release", tier = "fuzz",    seeds = 1, timeout = 1200, cmd = ["./kraft-fuzz-crdt", "-r", "500", "-o", "50000", "-s", "{seed}"] },
+  { id = "multi-g10n5",             level = "extended", profile = "release", tier = "fuzz",    seeds = 2, timeout = 1200, cmd = ["./kraft-fuzz-multi", "-g", "10", "-n", "5", "-o", "100000", "-t", "300", "-s", "{seed}"] },
+  { id = "combo-c64",               level = "extended", profile = "release", tier = "fuzz",    seeds = 1, timeout = 1800, cmd = ["./kraft-fuzz-combo", "-c", "64", "-o", "5000", "-t", "30", "-s", "{seed}"] },
+  { id = "sim-n7-50k",              level = "extended", profile = "release", tier = "sim",     seeds = 4, timeout = 1800, cmd = ["./kraft-sim", "-n", "7", "-o", "50000", "-c", "5", "-s", "{seed}", "--json", "{work}/sim.json"] },
+  { id = "sim-n9-churn",            level = "extended", profile = "release", tier = "sim",     seeds = 2, timeout = 1800, cmd = ["./kraft-sim", "-n", "9", "-o", "30000", "-c", "15", "-f", "20", "-s", "{seed}", "--json", "{work}/sim.json"] },
+  { id = "determinism-sim-n7-churn", level = "extended", profile = "release", tier = "sim",    seeds = 1, timeout = 3600, cmd = ["{python}", "-m", "kraft_validate", "--out", "{out}", "determinism", "sim-n7-churn10", "--no-build", "--profiles", "debug", "release", "asan", "tsan", "--seed", "{seed}", "--json", "{work}/determinism.json"] },
+  { id = "sim-readers8-tsan",       level = "extended", profile = "tsan",    tier = "sim",     seeds = 2, timeout = 1800, cmd = ["./kraft-sim", "-n", "7", "-o", "10000", "-R", "8", "-c", "8", "-s", "{seed}", "--json", "{work}/sim.json"] },
+  { id = "lin-standard",            level = "extended", profile = "debug",   tier = "process", seeds = 2, timeout = 1200, cmd = ["./kraft-linearizability", "--preset", "standard", "-s", "{seed}", "--base-port", "{port}", "--data-dir", "{work}/data", "--json", "{work}/lin.json", "--history", "{work}/history.txt"] },
+  { id = "lin-crash-follower",      level = "extended", profile = "debug",   tier = "process", seeds = 2, timeout = 1200, cmd = ["./kraft-linearizability", "--preset", "standard", "--failure", "crash-follower", "-s", "{seed}", "--base-port", "{port}", "--data-dir", "{work}/data", "--json", "{work}/lin.json", "--history", "{work}/history.txt"] },
+  { id = "lin-partition-minority",  level = "extended", profile = "debug",   tier = "process", seeds = 2, timeout = 1200, cmd = ["./kraft-linearizability", "--preset", "standard", "--failure", "partition-minority", "-s", "{seed}", "--base-port", "{port}", "--data-dir", "{work}/data", "--json", "{work}/lin.json", "--history", "{work}/history.txt"] },
+  { id = "lin-n7-partition-leader", level = "extended", profile = "release", tier = "process", seeds = 2, timeout = 1200, cmd = ["./kraft-linearizability", "--preset", "standard", "-n", "7", "--failure", "partition-leader", "-s", "{seed}", "--base-port", "{port}", "--data-dir", "{work}/data", "--json", "{work}/lin.json", "--history", "{work}/history.txt"] },
+
+  # ---------------------------------------------------------------- stress
+  { id = "lin-n15-crash-leader",    level = "stress",   profile = "release", tier = "process", seeds = 1, timeout = 1800, cmd = ["./kraft-linearizability", "--preset", "standard", "-n", "15", "-c", "20", "-s", "{seed}", "--base-port", "{port}", "--data-dir", "{work}/data", "--json", "{work}/lin.json", "--history", "{work}/history.txt"] },
+  { id = "lin-n27-partition-leader", level = "stress",  profile = "release", tier = "process", seeds = 1, timeout = 1800, cmd = ["./kraft-linearizability", "--preset", "standard", "-n", "27", "-c", "30", "--failure", "partition-leader", "-s", "{seed}", "--base-port", "{port}", "--data-dir", "{work}/data", "--json", "{work}/lin.json", "--history", "{work}/history.txt"] },
+  { id = "fuzz-n50-200k",           level = "stress",   profile = "release", tier = "fuzz",    seeds = 1, timeout = 2100, cmd = ["./kraft-fuzz", "-n", "50", "-o", "200000", "-t", "1800", "-s", "{seed}"] },
+  { id = "chaos-hellweek-1m",       level = "stress",   profile = "release", tier = "fuzz",    seeds = 1, timeout = 2100, cmd = ["./kraft-fuzz-chaos", "--scenario", "hellweek", "-n", "15", "-o", "1000000", "-t", "1800", "--escalate", "--dynamic", "-s", "{seed}"] },
+  { id = "multi-g20n7",             level = "stress",   profile = "release", tier = "fuzz",    seeds = 1, timeout = 2100, cmd = ["./kraft-fuzz-multi", "-g", "20", "-n", "7", "-o", "500000", "-t", "1800", "-s", "{seed}"] },
+  { id = "crdt-r1000",              level = "stress",   profile = "release", tier = "fuzz",    seeds = 1, timeout = 900,  cmd = ["./kraft-fuzz-crdt", "-r", "1000", "-o", "100000", "-s", "{seed}"] },
+  { id = "combo-c128",              level = "stress",   profile = "release", tier = "fuzz",    seeds = 1, timeout = 3600, cmd = ["./kraft-fuzz-combo", "-c", "128", "-o", "10000", "-t", "60", "-s", "{seed}"] },
+  { id = "sim-n9-soak",             level = "stress",   profile = "release", tier = "sim",     seeds = 1, timeout = 3600, cmd = ["./kraft-sim", "-n", "9", "-o", "500000", "-c", "5", "-f", "15", "-R", "2", "-s", "{seed}", "--json", "{work}/sim.json"] },
+
+  # ---------------------------------------------------------------- bench
+  # Measurements, not checks: selected only by `--tier bench` (never by a
+  # level alone).  Each mode's report is the case's log.
+  { id = "bench-throughput",        level = "smoke",    profile = "release", tier = "bench",   seeds = 0, timeout = 600,  cmd = ["./kraft-bench", "throughput"] },
+  { id = "bench-latency",           level = "smoke",    profile = "release", tier = "bench",   seeds = 0, timeout = 600,  cmd = ["./kraft-bench", "latency"] },
+  { id = "bench-election",          level = "smoke",    profile = "release", tier = "bench",   seeds = 0, timeout = 600,  cmd = ["./kraft-bench", "election"] },
+  { id = "bench-scalability",       level = "smoke",    profile = "release", tier = "bench",   seeds = 0, timeout = 600,  cmd = ["./kraft-bench", "scalability"] },
+]

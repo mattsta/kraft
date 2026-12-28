@@ -1,0 +1,148 @@
+name: CI
+
+# Every validation job runs `kraft-validate` (tools/validate) — the same
+# command used locally — so a CI result and a local result mean the same
+# thing.  What runs at each level (cases, seeds, timeouts) lives in
+# tools/validate/suites.toml; this file only provisions machines and
+# selects a level and profile.
+#
+# Manual trigger only for now.  To enable automatic runs, add for example:
+#   pull_request:                      # runs the default level (quick)
+#   schedule: [{cron: "0 6 * * 1"}]    # weekly
+
+on:
+  workflow_dispatch:
+    inputs:
+      level:
+        description: "Validation level (each includes the levels below it)"
+        type: choice
+        default: quick
+        options: [smoke, quick, standard, extended, stress]
+      seed:
+        description: "Seed base for seeded cases (blank = derived from the clock)"
+        required: false
+        default: ""
+
+env:
+  # C23 (-std=gnu23 with <stdckdint.h>) is required by datakit; clang 18
+  # is the oldest clang that provides it, and ubuntu-24.04 ships it.
+  CC: clang-18
+  LEVEL: ${{ github.event.inputs.level || 'quick' }}
+  SEED: ${{ github.event.inputs.seed }}
+
+jobs:
+  # ============================================================
+  # The validator's own tests
+  # ============================================================
+  tooling:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: kraft-validate unit tests
+        run: uv run --project tools/validate python -m unittest discover -s tools/validate/tests -v
+      - name: docs name only what exists, link only to what exists, and every documented command runs
+        run: uv run --project tools/validate kraft-validate docs-check --verbose
+
+  # ============================================================
+  # Static analysis
+  # ============================================================
+  static-analysis:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install cppcheck
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cppcheck
+
+      - name: Run cppcheck
+        run: |
+          cppcheck --enable=warning,style,performance,portability \
+                   --error-exitcode=1 \
+                   --suppressions-list=.cppcheck-suppressions \
+                   --inline-suppr \
+                   -I src \
+                   --force \
+                   src/*.c src/*.h \
+                   2>&1 | tee cppcheck-report.txt
+
+      - name: Upload cppcheck report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cppcheck-report
+          path: cppcheck-report.txt
+
+  # ============================================================
+  # Validation: one job per build profile, same level for all
+  # ============================================================
+  validate:
+    needs: tooling
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [debug, asan, tsan, release]
+    timeout-minutes: 360
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Install toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake clang-18 libclang-rt-18-dev
+
+      # The dependencies are fetched by CMake at configure (deps/deps.cmake).
+      - name: Validate (${{ env.LEVEL }} / ${{ matrix.profile }})
+        run: |
+          uv run --project tools/validate kraft-validate run "$LEVEL" \
+            --profile ${{ matrix.profile }} --keep-going ${SEED:+--seed "$SEED"}
+
+      # A run must leave no kraft-loopy process behind.
+      - name: No stray nodes left behind
+        if: always()
+        run: uv run --project tools/validate kraft-validate cluster strays
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: validate-${{ env.LEVEL }}-${{ matrix.profile }}
+          path: |
+            build-validate/runs/
+            build-validate/*/configure.log
+            build-validate/*/build-*.log
+            build-validate/clusters/
+          if-no-files-found: warn
+
+  # ============================================================
+  # Benchmarks (informational, never fails the workflow)
+  # ============================================================
+  benchmarks:
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Install toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake clang-18
+
+      # The bench tier: measurements, selected only by --tier bench.
+      - name: kraft-bench (release)
+        run: uv run --project tools/validate kraft-validate run smoke --tier bench --profile release --keep-going
+
+      - name: Upload benchmark results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bench-release
+          path: build-validate/runs/
+          if-no-files-found: warn

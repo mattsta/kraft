@@ -1,0 +1,21 @@
+# Build trees and test-run output
+build*/
+kraft-*test*/
+test-output.log
+test-latest/
+compile_commands.json
+
+# Editor / tooling caches
+.cache/
+tags
+.DS_Store
+
+# Per-user Claude Code settings (shared .claude/settings.json is fine)
+.claude/settings.local.json
+
+# Python tooling (tools/validate)
+.venv/
+__pycache__/
+
+# Local working notes, never versioned
+internal/
